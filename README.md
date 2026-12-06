@@ -18,6 +18,7 @@ $files:=$GGUF.list()
 * LM Studio
 * Ollama
 * GPT4All
+* Hugging Face (`~/.cache/huggingface/hub`, named `filename:ref`)
 
 ```json
 [

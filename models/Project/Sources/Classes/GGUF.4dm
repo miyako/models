@@ -56,51 +56,27 @@ Function _ollama() : Collection
 	
 Function _huggingface() : Collection
 	
-	var $models : Collection
 	var $results : Collection
+	var $model; $snapshot : 4D:C1709.Folder
+	var $ref; $file : 4D:C1709.File
+	var $repo; $commit : Text
 	
 	$results:=[]
 	
-	If (Not:C34(This:C1470.huggingface_hub.exists))
-		return $results
-	End if 
-	$models:=This:C1470.huggingface_hub.folders(fk ignore invisible:K87:22)
-	
-	For each ($model; $models)
-		var $refsFolder : 4D:C1709.Folder
-		var $refFiles : Collection
-		var $refFile : 4D:C1709.File
-		var $commitHash : Text
-		var $snapshotFolder : 4D:C1709.Folder
-		var $ggufFiles : Collection
-		var $refName : Text
-		
-		$refsFolder:=$model.folder("refs")
-		
-		If ($refsFolder.exists)
-			$refFiles:=$refsFolder.files(fk ignore invisible:K87:22)
-			
-			For each ($refFile; $refFiles)
-				$commitHash:=$refFile.getText()
-				$refName:=$refFile.name
-				
-				If ($commitHash#"")
-					$snapshotFolder:=$model.folder("snapshots").folder($commitHash)
-					
-					If ($snapshotFolder.exists)
-						$ggufFiles:=$snapshotFolder.files(fk recursive:K87:7 | fk ignore invisible:K87:22).query("extension == :1"; ".gguf")
-						
-						For each ($file; $ggufFiles)
-							$results.push({file: $file; name: $file.name; ref: $refName})
-						End for each 
-					End if 
+	For each ($model; This:C1470.huggingface_hub.folders(fk ignore invisible:K87:22).query("fullName == :1"; "models--@"))
+		//models--{org}--{name} -> {org}/{name}
+		$repo:=Replace string:C233(Substring:C12($model.fullName; Length:C16("models--")+1); "--"; "/"; *)
+		For each ($ref; $model.folder("refs").files(fk ignore invisible:K87:22))
+			$commit:=Replace string:C233(Replace string:C233($ref.getText(); Line feed:K15:40; ""; *); Carriage return:K15:38; ""; *)
+			If ($commit#"")
+				$snapshot:=$model.folder("snapshots").folder($commit)
+				If ($snapshot.exists)
+					For each ($file; $snapshot.files(fk recursive:K87:7 | fk ignore invisible:K87:22).query("extension == :1"; ".gguf"))
+						$results.push({file: $file; name: $file.name+":"+$ref.fullName; repo: $repo})
+					End for each 
 				End if 
-			End for each 
-		End if 
+			End if 
+		End for each 
 	End for each 
 	
-	return $results.map(This:C1470._map_huggingface)
-	
-Function _map_huggingface($item : Object)
-	
-	$item.result:={file: $item.value.file; name: $item.value.name+":"+$item.value.ref}
+	return $results
