@@ -1,17 +1,19 @@
 property lmstudio_models : 4D:C1709.Folder
 property ollama_library : 4D:C1709.Folder
 property nomic_ai_gpt4all : 4D:C1709.Folder
+property huggingface_hub : 4D:C1709.Folder
 
 Class constructor
 	
 	This:C1470.lmstudio_models:=Folder:C1567(fk home folder:K87:24).folder(".lmstudio/models")
 	This:C1470.ollama_library:=Folder:C1567(fk home folder:K87:24).folder(".ollama/models/manifests/registry.ollama.ai/library")
 	This:C1470.nomic_ai_gpt4all:=Folder:C1567(fk user preferences folder:K87:10).parent.folder("nomic.ai/GPT4All")
+	This:C1470.huggingface_hub:=Folder:C1567(fk home folder:K87:24).folder(".cache/huggingface/hub")
 	
 	
 Function list() : Collection
 	
-	return This:C1470._lmstudio().combine(This:C1470._ollama()).combine(This:C1470._gpt4all())
+	return This:C1470._lmstudio().combine(This:C1470._ollama()).combine(This:C1470._gpt4all()).combine(This:C1470._huggingface())
 	
 Function _reduce_lmstudio($item : Object)
 	
@@ -51,3 +53,30 @@ Function _map_ollama($item : Object)
 Function _ollama() : Collection
 	
 	return This:C1470.ollama_library.folders().map(This:C1470._map_ollama).extract("file"; "file"; "name"; "name")
+	
+Function _huggingface() : Collection
+	
+	var $results : Collection
+	var $model; $snapshot : 4D:C1709.Folder
+	var $ref; $file : 4D:C1709.File
+	var $repo; $commit : Text
+	
+	$results:=[]
+	
+	For each ($model; This:C1470.huggingface_hub.folders(fk ignore invisible:K87:22).query("fullName == :1"; "models--@"))
+		//models--{org}--{name} -> {org}/{name}
+		$repo:=Replace string:C233(Substring:C12($model.fullName; Length:C16("models--")+1); "--"; "/"; *)
+		For each ($ref; $model.folder("refs").files(fk ignore invisible:K87:22))
+			$commit:=Replace string:C233(Replace string:C233($ref.getText(); Line feed:K15:40; ""; *); Carriage return:K15:38; ""; *)
+			If ($commit#"")
+				$snapshot:=$model.folder("snapshots").folder($commit)
+				If ($snapshot.exists)
+					For each ($file; $snapshot.files(fk recursive:K87:7 | fk ignore invisible:K87:22).query("extension == :1"; ".gguf"))
+						$results.push({file: $file; name: $file.name+":"+$ref.fullName; repo: $repo})
+					End for each 
+				End if 
+			End if 
+		End for each 
+	End for each 
+	
+	return $results
