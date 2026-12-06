@@ -8,7 +8,7 @@ Class constructor
 	This:C1470.lmstudio_models:=Folder:C1567(fk home folder:K87:24).folder(".lmstudio/models")
 	This:C1470.ollama_library:=Folder:C1567(fk home folder:K87:24).folder(".ollama/models/manifests/registry.ollama.ai/library")
 	This:C1470.nomic_ai_gpt4all:=Folder:C1567(fk user preferences folder:K87:10).parent.folder("nomic.ai/GPT4All")
-	This:C1470.huggingface_hub:=Folder:C1567(fk home folder:K87:24).folder(".cache/huggingface/hub")
+	This:C1470.huggingface_hub:=This:C1470._huggingface_hub()
 	
 	
 Function list() : Collection
@@ -80,3 +80,66 @@ Function _huggingface() : Collection
 	End for each 
 	
 	return $results
+	
+Function _huggingface_hub() : 4D:C1709.Folder
+	
+	//same resolution order as huggingface_hub (constants.py)
+	var $path : Text
+	
+	$path:=This:C1470._getenv("HF_HUB_CACHE")
+	If ($path="")
+		$path:=This:C1470._getenv("HUGGINGFACE_HUB_CACHE")  //legacy
+	End if 
+	If ($path#"")
+		return This:C1470._folder($path)
+	End if 
+	
+	$path:=This:C1470._getenv("HF_HOME")
+	If ($path#"")
+		return This:C1470._folder($path).folder("hub")
+	End if 
+	
+	$path:=This:C1470._getenv("XDG_CACHE_HOME")
+	If ($path#"")
+		return This:C1470._folder($path).folder("huggingface/hub")
+	End if 
+	
+	return Folder:C1567(fk home folder:K87:24).folder(".cache/huggingface/hub")
+	
+Function _folder($path : Text) : 4D:C1709.Folder
+	
+	//expand ~ like os.path.expanduser
+	If ($path="~")
+		return Folder:C1567(fk home folder:K87:24)
+	End if 
+	If (($path="~/@") || ($path="~\\@"))
+		return Folder:C1567(fk home folder:K87:24).folder(Replace string:C233(Substring:C12($path; 3); "\\"; "/"; *))
+	End if 
+	
+	If (Is Windows:C1573)
+		return Folder:C1567($path; fk platform path:K87:2)
+	End if 
+	
+	return Folder:C1567($path; fk posix path:K87:1)
+	
+Function _getenv($name : Text) : Text
+	
+	//environment of the 4D process (inherited by the child process)
+	var $worker : 4D:C1709.SystemWorker
+	var $value : Text
+	
+	If (Is Windows:C1573)
+		$worker:=4D:C1709.SystemWorker.new("cmd /c echo %"+$name+"%"; {hideWindow: True:C214})
+	Else 
+		$worker:=4D:C1709.SystemWorker.new("/usr/bin/printenv "+$name)
+	End if 
+	
+	$worker.wait(5)
+	$value:=String:C10($worker.response)
+	$value:=Replace string:C233(Replace string:C233($value; Line feed:K15:40; ""; *); Carriage return:K15:38; ""; *)
+	
+	If ($value=("%"+$name+"%"))  //cmd echoes unset variables verbatim
+		$value:=""
+	End if 
+	
+	return $value

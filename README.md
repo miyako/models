@@ -18,7 +18,9 @@ $files:=$GGUF.list()
 * LM Studio
 * Ollama
 * GPT4All
-* Hugging Face (`~/.cache/huggingface/hub`, named `filename:ref`)
+* Hugging Face (named `filename:ref`)
+
+The Hugging Face cache is located the same way as `huggingface_hub`: `HF_HUB_CACHE`, then `HF_HOME/hub`, then `XDG_CACHE_HOME/huggingface/hub`, then `~/.cache/huggingface/hub`. Environment variables are read from the 4D process, so on macOS variables set only in a shell profile (e.g. `.zshrc`) are not visible when 4D is launched from the Finder.
 
 ```json
 [
